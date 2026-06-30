@@ -36,5 +36,7 @@ def ejecutar_monitoreo(csv_path):
         return True
 
 if __name__ == "__main__":
-    ruta_principal = "data/02_loan_data.csv"
-    ejecutar_monitoreo(ruta_principal)
+    import sys
+    ruta_principal = "data/03_loan_data_cleaned.csv"
+    if not ejecutar_monitoreo(ruta_principal):
+        sys.exit(1)

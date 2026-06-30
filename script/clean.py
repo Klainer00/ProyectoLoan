@@ -56,8 +56,9 @@ def eliminar_duplicados(df):
 # --- Paso 3: Valores nulos ---------------------------------------------------
 def limpiar_nulos(df):
     """
-    - Elimina filas con nulos en columnas criticas.
-    - Los nulos restantes se conservan como None para insertarlos como NULL en PostgreSQL.
+    Imputa los valores nulos:
+    - Variables numéricas: con la mediana.
+    - Variables categóricas: con la moda.
     """
     nulos_por_col = df.isnull().sum()
     cols_con_nulos = nulos_por_col[nulos_por_col > 0]
@@ -67,13 +68,16 @@ def limpiar_nulos(df):
     else:
         print("[NULOS]        Sin valores nulos detectados")
 
-    cols_criticas = [
-        "person_age", "person_income", "loan_amnt",
-        "loan_status", "credit_score", "loan_int_rate",
-    ]
-    antes = len(df)
-    df = df.dropna(subset=cols_criticas)
-    print(f"[NULOS]        {antes - len(df):>7,} filas eliminadas  ->  {len(df):,} restantes")
+    cols_numericas = ["person_age", "person_income", "person_emp_exp", "loan_amnt", "cb_person_cred_hist_length", "credit_score", "loan_int_rate", "loan_percent_income"]
+    
+    for col in df.columns:
+        if df[col].isnull().sum() > 0:
+            if col in cols_numericas:
+                df[col] = df[col].fillna(df[col].median())
+            else:
+                df[col] = df[col].fillna(df[col].mode()[0])
+
+    print(f"[NULOS]        Todos los valores nulos imputados (Mediana/Moda). Filas restantes: {len(df):,}")
     return df
 
 
@@ -81,10 +85,7 @@ def limpiar_nulos(df):
 def coercionar_numericas(df):
     """
     Convierte las columnas numericas a sus tipos correctos usando
-    pd.to_numeric(errors='coerce'): cualquier valor que no pueda
-    convertirse (ej. strings como 'veinte' o 'N/A') se transforma
-    en NaN y es descartado antes de comparar rangos.
-    Esto previene el TypeError al filtrar outliers.
+    pd.to_numeric(errors='coerce').
     """
     cols_enteras  = ["person_age", "person_income", "person_emp_exp",
                      "loan_amnt", "cb_person_cred_hist_length", "credit_score"]
@@ -99,14 +100,6 @@ def coercionar_numericas(df):
             print(f"[COERCION]     {col}: {nuevos_nan} valor(es) no numerico(s) -> NaN")
             invalidos += nuevos_nan
 
-    # Descartar filas donde columnas criticas quedaron como NaN tras coercion
-    cols_criticas = ["person_age", "person_income", "loan_amnt",
-                     "credit_score", "loan_int_rate"]
-    antes = len(df)
-    df = df.dropna(subset=cols_criticas)
-    eliminados = antes - len(df)
-    if eliminados > 0:
-        print(f"[COERCION]     {eliminados} fila(s) eliminadas por valores no numericos en cols criticas")
     if invalidos == 0:
         print("[COERCION]     Todas las columnas numericas tienen tipos correctos")
     return df
@@ -115,8 +108,8 @@ def coercionar_numericas(df):
 # --- Paso 5: Outliers --------------------------------------------------------
 def filtrar_outliers(df):
     """
-    Aplica reglas de negocio para descartar registros con valores
-    estadistica o logicamente imposibles.
+    Aplica reglas de negocio para descartar registros logicamente imposibles,
+    y luego usa Clipping (1.5 IQR) para topes estadisticos.
     """
     antes = len(df)
 
@@ -145,6 +138,18 @@ def filtrar_outliers(df):
     df = df[(df["cb_person_cred_hist_length"] >= 2) & (df["cb_person_cred_hist_length"] <= 30)]
 
     print(f"[OUTLIERS]     {antes - len(df):>7,} filas eliminadas  ->  {len(df):,} restantes")
+
+    # Clipping con 1.5 IQR (solo numéricas continuas, NO booleanas ni target)
+    cols_numericas = ["person_age", "person_income", "person_emp_exp", "loan_amnt", "cb_person_cred_hist_length", "credit_score", "loan_int_rate", "loan_percent_income"]
+    for col in cols_numericas:
+        Q1 = df[col].quantile(0.25)
+        Q3 = df[col].quantile(0.75)
+        IQR = Q3 - Q1
+        lower = Q1 - 1.5 * IQR
+        upper = Q3 + 1.5 * IQR
+        df[col] = df[col].clip(lower=lower, upper=upper)
+        
+    print(f"[OUTLIERS]     Valores atipicos ajustados mediante Clipping (1.5 IQR).")
     return df
 
 
@@ -179,10 +184,12 @@ def convertir_tipos(df):
     antes de la insercion en PostgreSQL.
     """
     # Booleanos
-    df["previous_loan_defaults_on_file"] = df["previous_loan_defaults_on_file"].map(
-        {"Yes": True, "No": False, True: True, False: False}
+    df["previous_loan_defaults_on_file"] = df["previous_loan_defaults_on_file"].astype(str).str.strip().str.lower().map(
+        {"yes": True, "no": False, "true": True, "false": False, "1": True, "0": False}
     )
-    df["loan_status"] = df["loan_status"].astype(bool)
+    df["previous_loan_defaults_on_file"] = df["previous_loan_defaults_on_file"].fillna(False).astype(bool)
+    
+    df["loan_status"] = df["loan_status"].astype(int).astype(bool)
 
     # Enteros
     for col in ["person_age", "person_income", "person_emp_exp",
@@ -213,8 +220,8 @@ def pipeline_limpieza(path=CSV_PATH):
 
     df = cargar_csv(path)
     df = eliminar_duplicados(df)
+    df = coercionar_numericas(df)
     df = limpiar_nulos(df)
-    df = coercionar_numericas(df)   # <-- nuevo: convierte strings invalidos a NaN
     df = filtrar_outliers(df)
     df = validar_categoricas(df)
     df = convertir_tipos(df)

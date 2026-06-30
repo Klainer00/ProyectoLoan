@@ -6,8 +6,8 @@ Ejecuta todo el pipeline del proyecto en orden con un solo comando:
     python main.py
 
 Pasos que se ejecutan:
-    1. Monitoreo y control de calidad de datos (monitoreo_alertas.py)
-    2. Limpieza y transformacion de datos (clean.py)
+    1. Limpieza y transformacion de datos (clean.py)
+    2. Monitoreo y control de calidad de datos (monitoreo_alertas.py)
     3. Entrenamiento del modelo (train_model.py)
     4. Evaluacion y metricas del modelo (test_model.py)
 """
@@ -48,8 +48,8 @@ if __name__ == "__main__":
     print(SEP)
 
     pasos = [
-        ("1. Monitoreo y Calidad de Datos", os.path.join(SCRIPT_DIR, "monitoreo_alertas.py")),
-        ("2. Limpieza y Transformacion",    os.path.join(SCRIPT_DIR, "clean.py")),
+        ("1. Limpieza y Transformacion",    os.path.join(SCRIPT_DIR, "clean.py")),
+        ("2. Monitoreo y Calidad de Datos", os.path.join(SCRIPT_DIR, "monitoreo_alertas.py")),
         ("3. Entrenamiento del Modelo",     os.path.join(SCRIPT_DIR, "train_model.py")),
         ("4. Evaluacion del Modelo",        os.path.join(SCRIPT_DIR, "test_model.py")),
     ]
